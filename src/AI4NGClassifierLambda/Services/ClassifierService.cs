@@ -420,7 +420,7 @@ namespace AI4NGClassifierLambda.Services
             var request = new Amazon.S3.Model.GetObjectRequest
             {
                 BucketName = _resultsBucket,
-                Key = filePath
+                Key = NormaliseS3Key(filePath)
             };
 
             using var response = await s3Client.GetObjectAsync(request);
@@ -436,7 +436,7 @@ namespace AI4NGClassifierLambda.Services
             var request = new Amazon.S3.Model.GetObjectRequest
             {
                 BucketName = _resultsBucket,
-                Key = filePath
+                Key = NormaliseS3Key(filePath)
             };
 
             using var response = await s3Client.GetObjectAsync(request);
@@ -486,8 +486,8 @@ namespace AI4NGClassifierLambda.Services
                 if (!long.TryParse(timestampStr, out var timestamp))
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-                // Dynamo stores ms, convert to seconds
-                var timestampSecs = timestamp / 1000;
+                // DynamoDB stores Unix epoch milliseconds. Preserve sub-second precision.
+                var uploadDate = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).DateTime;
 
                 return new Classifier
                 {
@@ -495,8 +495,8 @@ namespace AI4NGClassifierLambda.Services
                     SessionId = sessionId,
                     SessionName = sessionName,
                     Status = "Ready",
-                    UploadDate = DateTimeOffset.FromUnixTimeSeconds(timestampSecs).DateTime,
-                    LastUpdated = DateTimeOffset.FromUnixTimeSeconds(timestampSecs).DateTime,
+                    UploadDate = uploadDate,
+                    LastUpdated = uploadDate,
                     PeakAccuracy = double.TryParse(peakAccuracyStr, out var peakAccuracy) ? peakAccuracy : 0.0,
                     ErrorMargin = double.TryParse(errorMarginStr, out var errorMargin) ? errorMargin : 0.0,
                     Parameters = ExtractParameters(item),
@@ -623,6 +623,23 @@ namespace AI4NGClassifierLambda.Services
             var capacityInfo = consumedCapacity != null ? $"RCU: {consumedCapacity.ReadCapacityUnits}" : "N/A";
 
             Console.WriteLine($"{operation} - Table: {table}, Index: {indexName ?? "N/A"}, KeyCondition: {keyCondition}, Limit: {limit?.ToString() ?? "N/A"}, Count: {count}, ScannedCount: {scannedCount}, Efficiency: {efficiency}%, ConsumedCapacity: {capacityInfo}, Pagination: {hasLastEvaluatedKey}, ElapsedMs: {elapsedMs}, Status: {statusCode}, RequestId: {requestId}");
+        }
+
+
+        // Correct historical output paths before requesting the graph artifact from S3.
+        internal static string NormaliseS3Key(string filePath)
+        {
+            const string erroneousSegment = "//app/output/";
+
+            if (filePath.Contains(erroneousSegment, StringComparison.Ordinal))
+            {
+                filePath = filePath.Replace(
+                    erroneousSegment,
+                    "/",
+                    StringComparison.Ordinal);
+            }
+
+            return filePath.TrimStart('/');
         }
     }
 }

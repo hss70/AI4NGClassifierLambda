@@ -1,12 +1,9 @@
 name: Generate and Publish Swagger
 
+# Publishing modifies a separate docs repository. Run only when explicitly requested.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/AI4NGClassifierLambda/**'
-      - 'tools/DocsGenerator/**'
-      - '.github/workflows/publish-swagger.yaml'
+  workflow_dispatch:
+
 jobs:
   generate-and-publish:
     runs-on: ubuntu-latest
