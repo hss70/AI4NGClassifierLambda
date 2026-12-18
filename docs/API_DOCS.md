@@ -139,3 +139,62 @@ Get specific graph data by name for session
 - **Primary Key**: sessionName (HASH), filePath (RANGE)
 - **SessionIdExtensionIndex**: sessionId (HASH), extension (RANGE)
 - **UserIdCreatedAtIndex**: userId (HASH), createdAt (RANGE)
+
+## MVEP classifiers (schema version 1)
+
+These are additive routes. The existing MI endpoints and response models are unchanged.
+
+| Endpoint | Response |
+|----------|----------|
+| GET /api/classifiers/mvep | Array of completed MVEP classifiers owned by the authenticated user, newest first |
+| GET /api/classifiers/mvep/{classifierId} | One completed MVEP classifier |
+| GET /api/classifiers/mvep/session/{sessionId} | Latest completed MVEP classifier for that user's session |
+
+All three routes use the same JWT authorizer and resolve identity from
+`cognito:username`, then `username`, then `sub`. The caller cannot supply a user ID.
+An empty list is returned when no completed models exist. ID and session lookup
+return 404 for missing, incomplete, or other users' records; missing identity
+returns 401. Numeric IDs outside the supported range return 400; a storage
+service failure returns 503. Invalid stored model data returns 500 rather than
+silently changing coefficients.
+
+Classifier and session IDs are JSON integers (C# `long`, not `int`). Classifier
+IDs must be positive and session IDs may be zero; both are bounded by
+9,007,199,254,740,991 for JavaScript compatibility. The timestamp is the
+classifier's creation time in Unix milliseconds, not the time of download.
+
+### MVEP response model
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| classifierId | int64 | Classifier identifier |
+| sessionId | int64 | Associated session |
+| sessionName | string | Original name |
+| timestamp | int64 | Creation timestamp in milliseconds |
+| status | string | Ready |
+| paradigm | string | MVEP |
+| schemaVersion | int32 | 1 |
+| algorithmVersion | string | Training implementation version |
+| parameters | MvepParameters | Model weights and full training configuration |
+| metrics | MvepMetrics | Training metrics |
+
+`parameters` contains:
+
+- `channels` (int array, legacy model channel numbering), `weights` (double array,
+  bias followed by nine coefficients per selected channel), `cType` (int), `fs` (double, Hz).
+- `eegColumns` (int array), `triggerColumn`, `stimBase`, `cueBase`,
+  `labelColumn` (int), `targetOrder` (optional int array).
+- `trialGapSeconds` (double), `flashesPerStimulus`, `averagingCount`,
+  `numBestChannels` (int), `filterAcrossChannels`, `kaiserOnlyResample` (boolean).
+
+`metrics` contains `binaryLooAccuracy` (double, fraction 0–1),
+`looPerChannel` (double array, fractions 0–1), `selections` (int), and
+`targetsUsed` (int array). These are not MI peak accuracy or multiclass
+online accuracy.
+
+The models are read from `MVEP_CLASSIFIER_TABLE`
+(`ai4ng-<environment>-mvep-classifier-parameters`), using GetItem for the
+classifier ID and the existing UserIdTimestampIndex and SessionIdTimestampIndex
+for queries. Only records with paradigm MVEP and artifactStatus COMPLETE
+are returned. The global secondary indexes are eventually consistent.
+The API returns the stored numeric values, not a presigned URL or PM.csv.

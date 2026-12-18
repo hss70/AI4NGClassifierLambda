@@ -13,6 +13,7 @@ phases:
 
   build:
     commands:
+      - dotnet test test/AI4NGClassifierLambda.Tests/AI4NGClassifierLambda.Tests.csproj --configuration Release
       - sam build --template-file infra/template.yaml
       - sam package
         --template-file .aws-sam/build/template.yaml

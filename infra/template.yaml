@@ -57,6 +57,18 @@ Resources:
                     - TableArn:
                         Fn::ImportValue: !Sub AI4NG-${Environment}-EEGClassifierTableArn
 
+              - Sid: ReadMvepClassifierById
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/ai4ng-${Environment}-mvep-classifier-parameters
+
+              - Sid: QueryMvepClassifierIndexes
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource:
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/ai4ng-${Environment}-mvep-classifier-parameters/index/UserIdTimestampIndex
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/ai4ng-${Environment}-mvep-classifier-parameters/index/SessionIdTimestampIndex
+
               - Sid: ReadStatusTable
                 Effect: Allow
                 Action:
@@ -121,6 +133,7 @@ Resources:
         Variables:
           CLASSIFIER_TABLE:
             Fn::ImportValue: !Sub AI4NG-${Environment}-EEGClassifierTableName
+          MVEP_CLASSIFIER_TABLE: !Sub ai4ng-${Environment}-mvep-classifier-parameters
           STATUS_TABLE:
             Fn::ImportValue: !Sub AI4NG-${Environment}-ProcessingStatusTableName
           FILE_TABLE:
@@ -258,6 +271,45 @@ Resources:
         Fn::ImportValue:
           Fn::Sub: AI4NG-${Environment}-SharedHttpApiId
       RouteKey: GET /api/classifiers/session/{sessionId}/graphdata/{graphName}
+      AuthorizationType: JWT
+      AuthorizerId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-ParticipantAuthorizerId
+      Target: !Sub integrations/${ClassifierIntegration}
+
+  GetMvepClassifiersRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-SharedHttpApiId
+      RouteKey: GET /api/classifiers/mvep
+      AuthorizationType: JWT
+      AuthorizerId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-ParticipantAuthorizerId
+      Target: !Sub integrations/${ClassifierIntegration}
+
+  GetMvepClassifierByIdRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-SharedHttpApiId
+      RouteKey: GET /api/classifiers/mvep/{classifierId}
+      AuthorizationType: JWT
+      AuthorizerId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-ParticipantAuthorizerId
+      Target: !Sub integrations/${ClassifierIntegration}
+
+  GetMvepClassifierBySessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Fn::ImportValue:
+          Fn::Sub: AI4NG-${Environment}-SharedHttpApiId
+      RouteKey: GET /api/classifiers/mvep/session/{sessionId}
       AuthorizationType: JWT
       AuthorizerId:
         Fn::ImportValue:
