@@ -10,6 +10,13 @@ Parameters:
       - dev
       - staging
       - prod
+  DeploymentTarget:
+    Type: String
+    Default: personal
+    AllowedValues: [personal, bath]
+
+Conditions:
+  IsBath: !Equals [!Ref DeploymentTarget, bath]
 
 Globals:
   Function:
@@ -27,7 +34,10 @@ Resources:
   ClassifierLambdaRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ai4ng-${Environment}-classifier-api-role
+      RoleName: !If
+        - IsBath
+        - !Sub UOB_Service_ai4ng-${Environment}-classifier-api-role
+        - !Sub ai4ng-${Environment}-classifier-api-role
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -37,6 +47,10 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - !If
+          - IsBath
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+          - !Ref AWS::NoValue
       Policies:
         - PolicyName: !Sub ai4ng-${Environment}-classifier-api-inline
           PolicyDocument:
@@ -124,11 +138,20 @@ Resources:
 
   ClassifierLambda:
     Type: AWS::Serverless::Function
+    DependsOn: ClassifierLambdaLogGroup
     Properties:
       FunctionName: !Sub ai4ng-${Environment}-classifier-api
       Role: !GetAtt ClassifierLambdaRole.Arn
       Handler: AI4NGClassifierLambda::AI4NGClassifierLambda.LambdaEntryPoint::FunctionHandlerAsync
       CodeUri: ../src/AI4NGClassifierLambda
+      VpcConfig: !If
+        - IsBath
+        - SecurityGroupIds:
+            - Fn::ImportValue: NetworkStack-PrivateSG
+          SubnetIds: !Split
+            - ","
+            - Fn::ImportValue: NetworkStack-PrivateSubnetIds
+        - !Ref AWS::NoValue
       Environment:
         Variables:
           CLASSIFIER_TABLE:
