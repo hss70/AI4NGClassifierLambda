@@ -34,6 +34,7 @@ Resources:
   ClassifierLambdaRole:
     Type: AWS::IAM::Role
     Properties:
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/BathDelegatedBoundaryPolicy
       RoleName: !If
         - IsBath
         - !Sub UOB_Service_ai4ng-${Environment}-classifier-api-role
